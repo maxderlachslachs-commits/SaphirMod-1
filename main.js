@@ -1359,18 +1359,20 @@ ipcMain.handle('openInstFolder', (_, id) => shell.openPath(idir(id)));
 
 // MH3-Update: Mods direkt von mods.lachscloud.de synchronisieren (wie MH3-Installer)
 ipcMain.handle('mh3:update:start', async (_e, { instId, variant }) => {
+  if (mh3Ctx) return { ok: false, error: 'Ein MH3-Update läuft bereits.' };
   const v = (variant === 'lowend' || variant === 'highend') ? variant : 'highend';
   const modsDir = path.join(idir(instId), 'mods');
-  mh3Ctx = new Mh3Context();
+  const ctx = new Mh3Context();
+  mh3Ctx = ctx;
   const emit = (ev) => { if (win && !win.isDestroyed()) win.webContents.send('mh3:update:event', ev); };
   try {
-    await mh3Install({ modsDir, variant: v }, mh3Ctx, emit);
+    await mh3Install({ modsDir, variant: v }, ctx, emit);
     return { ok: true };
   } catch (e) {
-    if (e instanceof Mh3Cancelled || (mh3Ctx && mh3Ctx.cancelled)) return { ok: false, cancelled: true, error: 'Abgebrochen.' };
+    if (e instanceof Mh3Cancelled || ctx.cancelled) return { ok: false, cancelled: true, error: 'Abgebrochen.' };
     return { ok: false, error: e && e.message ? e.message : String(e) };
   } finally {
-    mh3Ctx = null;
+    if (mh3Ctx === ctx) mh3Ctx = null;
   }
 });
 ipcMain.on('mh3:update:cancel', () => { if (mh3Ctx) mh3Ctx.cancel(); });

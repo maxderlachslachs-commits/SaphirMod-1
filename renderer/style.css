@@ -212,7 +212,7 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 5px rgba(
 /* ───────── Dialoge ───────── */
 #modal,#pmodal,#cmodal,#rmodal,#imodal,#mh3modal{position:fixed;inset:0;background:rgba(4,9,24,.7);display:grid;place-items:center;z-index:10;animation:fade .2s}
 #pmodal{z-index:11}#cmodal{z-index:12}
-#modal.hide,#pmodal.hide,#cmodal.hide,#rmodal.hide,#imodal.hide,#mh3modal.hide,#pal.hide{display:none}
+#modal.hide,#pmodal.hide,#cmodal.hide,#rmodal.hide,#imodal.hide,#mh3modal.hide,#mh3-progress.hide,#pal.hide{display:none}
 #modal.closing,#pmodal.closing,#cmodal.closing,#rmodal.closing,#imodal.closing,#pal.closing{animation:fadeout .16s forwards}
 .dlg{width:380px;max-width:94vw;background:linear-gradient(180deg,#14234d,#0a1127);border:1px solid var(--line);border-radius:18px;padding:24px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 50px rgba(0,0,0,.5);animation:pop .28s var(--ease)}
 .closing .dlg,.closing .palbox{animation:popout .16s forwards}

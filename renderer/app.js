@@ -90,7 +90,7 @@ const byId = id => insts.find(i => i.id === id);
 const isMh3 = i => !!i && (String(i.name || '').toLowerCase().includes('mh3') || String(i.id || '').toLowerCase().includes('mh3'));
 
 let mh3Updating = false;
-let mh3Unsub = null;
+let mh3Listening = false;
 
 function openMh3Modal(instId) {
   const m = $('#mh3modal');
@@ -119,6 +119,12 @@ async function startMh3Update() {
   const m = $('#mh3modal');
   if (!m || mh3Updating) return;
   const instId = m.dataset.inst;
+  if (!instId) {
+    const st = $('#mh3-status');
+    if (st) st.textContent = 'Kein Modpack gewählt. Bitte das MH3-Modpack öffnen und dort „MH3 updaten“ klicken.';
+    toast('Kein Modpack gewählt', 'error');
+    return;
+  }
   const variantBtn = document.querySelector('#mh3-variant button.on');
   const variant = variantBtn ? variantBtn.dataset.mh3variant : 'highend';
   const bar = $('#mh3-bar');
@@ -132,23 +138,26 @@ async function startMh3Update() {
   const startBtn = $('#mh3-start');
   if (startBtn) startBtn.disabled = true;
 
-  // subscribe to events
-  if (mh3Unsub) { try { mh3Unsub(); } catch {} mh3Unsub = null; }
-  mh3Unsub = api.onMh3UpdateEvent(ev => {
-    if (!ev) return;
-    if (ev.type === 'status' && ev.text) {
-      if (status) status.textContent = ev.text;
-    } else if (ev.type === 'log' && ev.text) {
-      if (log) {
-        const div = document.createElement('div');
-        div.textContent = ev.text;
-        log.appendChild(div);
-        log.scrollTop = log.scrollHeight;
+  // Fortschritts-Events nur einmal registrieren (sonst stapeln sich Listener bei jedem Start)
+  if (!mh3Listening) {
+    mh3Listening = true;
+    api.onMh3UpdateEvent(ev => {
+      if (!ev) return;
+      const st = $('#mh3-status'), lg = $('#mh3-log'), br = $('#mh3-bar');
+      if (ev.type === 'status' && ev.text) {
+        if (st) st.textContent = ev.text;
+      } else if (ev.type === 'log' && ev.text) {
+        if (lg) {
+          const div = document.createElement('div');
+          div.textContent = ev.text;
+          lg.appendChild(div);
+          lg.scrollTop = lg.scrollHeight;
+        }
+      } else if (ev.type === 'progress' && typeof ev.value === 'number') {
+        if (br) br.style.width = Math.min(100, Math.max(0, ev.value)) + '%';
       }
-    } else if (ev.type === 'progress' && typeof ev.value === 'number') {
-      if (bar) bar.style.width = Math.min(100, Math.max(0, ev.value)) + '%';
-    }
-  });
+    });
+  }
 
   try {
     const res = await api.mh3UpdateStart({ instId, variant });
@@ -171,7 +180,6 @@ async function startMh3Update() {
   } finally {
     mh3Updating = false;
     if (startBtn) startBtn.disabled = false;
-    if (mh3Unsub) { /* keep listener for future, but it's fine */ }
   }
 }
 
@@ -1781,6 +1789,9 @@ async function init() {
   $('#mh3modal').onclick = e => {
     if (e.target.id === 'mh3modal' && !mh3Updating) hideEl($('#mh3modal'));
   };
+  // Direktbindung als Absicherung (zusätzlich zur data-Delegation; startMh3Update ist gegen Doppelklicks gesichert)
+  $('#mh3-start').onclick = () => startMh3Update();
+  $('#mh3-cancel').onclick = () => cancelMh3Update();
   api.onStatus(status);
   bindLaunchRequests();
   api.onRunning(l => {
