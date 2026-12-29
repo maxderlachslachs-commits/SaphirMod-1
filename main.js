@@ -907,6 +907,69 @@ const showMain = () => {
   win.focus();
 };
 ipcMain.handle('sysInfo', () => ({ totalGB: os.totalmem() / 2 ** 30, version: app.getVersion() }));
+
+/* App-Update: offizielles GitHub-Release prüfen, passende Datei laden und installieren */
+const GH_REPO = 'xfaltix/SaphirMod';
+const cmpVer = (a, b) => {
+  const pa = String(a).split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; }
+  return 0;
+};
+let appUpdateInfo = null;
+const checkAppUpdate = async () => {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${GH_REPO}/releases/latest`, { headers: { ...UA, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) return null;
+    const rel = await r.json();
+    const version = String(rel.tag_name || '').replace(/^v/, '');
+    const current = app.getVersion();
+    if (!version || cmpVer(version, current) <= 0) return null;
+    const pick = process.platform === 'win32' ? /\.exe$/i : process.platform === 'linux' ? /\.AppImage$/i : /\.dmg$/i;
+    const asset = (rel.assets || []).find(a => pick.test(a.name)) || null;
+    appUpdateInfo = { version, current, url: rel.html_url, notes: String(rel.body || '').slice(0, 400), asset: asset ? { name: asset.name, url: asset.browser_download_url, size: asset.size } : null };
+    return appUpdateInfo;
+  } catch { return null; }
+};
+ipcMain.handle('appUpdate:check', async () => {
+  const info = await checkAppUpdate();
+  return info ? { available: true, ...info } : { available: false, version: app.getVersion() };
+});
+ipcMain.handle('appUpdate:install', async () => {
+  const info = appUpdateInfo || await checkAppUpdate();
+  if (!info) return { ok: false, error: 'Keine neue Version verfügbar.' };
+  if (!info.asset) { await shell.openExternal(info.url); return { ok: true, opened: 'release' }; }
+  const destDir = path.join(app.getPath('downloads'), 'SaphirMod-Update');
+  fs.mkdirSync(destDir, { recursive: true });
+  const dest = path.join(destDir, info.asset.name);
+  const res = await fetch(info.asset.url, { headers: UA, signal: AbortSignal.timeout(10 * 60 * 1000) });
+  if (!res.ok || !res.body) throw new Error('Download fehlgeschlagen (HTTP ' + res.status + ')');
+  const total = +res.headers.get('content-length') || info.asset.size || 0;
+  const ws = fs.createWriteStream(dest);
+  let done = 0, last = -1;
+  for await (const chunk of res.body) {
+    ws.write(chunk);
+    done += chunk.length;
+    const p = total ? Math.round(done / total * 100) : 0;
+    if (p !== last) { last = p; send('appUpdate:progress', { pct: p, done, total }); }
+  }
+  await new Promise((ok, bad) => { ws.once('error', bad); ws.end(ok); });
+  send('appUpdate:progress', { pct: 100, done, total });
+  if (process.platform === 'win32') {
+    spawn(dest, [], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 800);
+    return { ok: true, restarted: true };
+  }
+  if (process.platform === 'linux' && process.env.APPIMAGE && fs.existsSync(process.env.APPIMAGE)) {
+    const script = path.join(destDir, 'apply-update.sh');
+    fs.writeFileSync(script, '#!/bin/sh\nsleep 2\ncp "$UPD_DL" "$UPD_TARGET.new" && mv "$UPD_TARGET.new" "$UPD_TARGET" && chmod +x "$UPD_TARGET"\nnohup "$UPD_TARGET" >/dev/null 2>&1 &\n');
+    spawn('sh', [script], { detached: true, stdio: 'ignore', env: { ...process.env, UPD_DL: dest, UPD_TARGET: process.env.APPIMAGE } }).unref();
+    setTimeout(() => app.quit(), 800);
+    return { ok: true, restarted: true };
+  }
+  await shell.openExternal(info.url);
+  return { ok: true, opened: 'release', file: dest };
+});
 ipcMain.handle('openUrl', (_, u) => (/^https:\/\//.test(u) ? shell.openExternal(u) : null));
 ipcMain.handle('versions', async () => {
   const m = await getJson('https://launchermeta.mojang.com/mc/game/version_manifest_v2.json');

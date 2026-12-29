@@ -1,7 +1,7 @@
 {
   "name": "saphirmod",
   "productName": "SaphirMod",
-  "version": "2.1.3",
+  "version": "2.1.4",
   "description": "SaphirMod Minecraft Launcher",
   "author": "SaphirMod",
   "main": "main.js",
