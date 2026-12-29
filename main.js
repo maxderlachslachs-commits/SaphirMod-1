@@ -787,6 +787,16 @@ app.whenReady().then(() => {
   relinkAll();
   createWindow();
   presence();
+  // MCP-Configs (OpenCode, Claude, ...) mit dem aktuellen, stabilen App-Pfad aktualisieren,
+  // damit der MCP nach einem Neustart nicht disconnected (Pfad aendert sich bei AppImage-Mounts).
+  try {
+    const statuses = mcp.status();
+    for (const c of statuses) {
+      if (c.status === 'connected' || c.status === 'outdated') {
+        try { mcp.connect(c.id); } catch (e) { console.error('MCP auto-connect failed:', c.id, e); }
+      }
+    }
+  } catch (e) { console.error('MCP auto-connect failed:', e); }
 });
 app.on('before-quit', () => rpc.stop());
 app.on('window-all-closed', () => app.quit());
